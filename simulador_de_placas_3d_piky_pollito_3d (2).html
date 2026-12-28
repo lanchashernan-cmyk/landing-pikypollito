@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="es" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Piky Pollito 3D — Simulador de Placas Personalizadas</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Plus Jakarta Sans, Quicksand, Pacifico y Great Vibes -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Pacifico&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            display: ['"Quicksand"', 'sans-serif'],
+            festive: ['"Pacifico"', 'cursive'],
+            romantic: ['"Great Vibes"', 'cursive'],
+          },
+          colors: {
+            cream: '#FAF6F0',
+            softwhite: '#FFFDF9',
+            charcoal: '#4A423B',
+            sand: '#E8DFD3',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      background-color: #FAF6F0;
+      color: #4A423B;
+    }
+
+    /* Marco y relieves estilo cuadro 3D (inspirado en referencia Helena / Miguel) */
+    .plaque-shell {
+      position: relative;
+      transition: all 0.3s ease;
+    }
+    .plaque-frame-inner {
+      box-shadow: inset 0 4px 10px rgba(74, 66, 59, 0.08);
+    }
+    .plaque-tile-card {
+      box-shadow:
+        0 3px 6px rgba(74, 66, 59, 0.09),
+        inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    }
+    .plaque-title-3d {
+      text-shadow: 0 2px 0 rgba(74, 66, 59, 0.16);
+    }
+    .plaque-base-3d {
+      box-shadow:
+        0 8px 16px rgba(74, 66, 59, 0.14),
+        inset 0 2px 3px rgba(255, 255, 255, 0.45);
+    }
+
+    /* Áreas seguras por forma para que los textos nunca se salgan */
+    .plaque-shape-rectangulo {
+      border-radius: 1.75rem;
+      padding: 1.4rem 1.35rem 1.35rem 1.35rem;
+    }
+    .plaque-shape-arco {
+      border-radius: 9999px 9999px 1.75rem 1.75rem;
+      padding: 2.35rem 1.4rem 1.35rem 1.4rem;
+    }
+    .plaque-shape-circulo {
+      border-radius: 9999px;
+      padding: 2.75rem 2.35rem 2.5rem 2.35rem;
+      aspect-ratio: 1 / 1;
+    }
+    .plaque-shape-nube {
+      border-radius: 2rem;
+      padding: 2.5rem 2.1rem 1.9rem 2.1rem;
+    }
+
+    /* Brillo cálido cuando está activo el modo LED */
+    .led-glow {
+      box-shadow:
+        0 0 28px 6px rgba(255, 219, 130, 0.65),
+        0 0 60px 14px rgba(255, 200, 100, 0.3);
+    }
+
+    /* Modo compacto en celular y tablet (< 1024 px): vista previa fija <= 40% del alto */
+    @media (max-width: 1023px) {
+      #preview-section {
+        max-height: 40vh;
+        max-height: 40dvh;
+      }
+      #plaque-stage {
+        transform: scale(0.58);
+        transform-origin: center center;
+        margin: -68px auto -68px auto;
+      }
+      /* Evita que el teclado y la barra fija tapen el campo que se está escribiendo */
+      input[type="text"],
+      textarea,
+      select {
+        scroll-margin-top: 44vh;
+        scroll-margin-top: 44dvh;
+        scroll-margin-bottom: 16vh;
+      }
+    }
+
+    /* Scrollbar sutil */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #D8CFC2;
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- ================= ENCABEZADO COMPACTO ================= -->
+  <header id="editor-top" class="pt-7 pb-5 px-4 text-center">
+    <div class="max-w-3xl mx-auto flex flex-col items-center">
+      <!-- Sello de marca Piky Pollito 3D -->
+      <div class="inline-flex items-center gap-2 bg-softwhite border border-sand px-3.5 py-1.5 rounded-full shadow-sm mb-5">
+        <!-- Pollito ilustrado SVG -->
+        <svg class="w-6 h-6 shrink-0" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <circle cx="32" cy="36" r="20" fill="#FFE699" stroke="#D9A73E" stroke-width="2.5"/>
+          <path d="M27 17c1.5-5 5-7 5-7s3.5 2 5 7" stroke="#D9A73E" stroke-width="2.5" stroke-linecap="round"/>
+          <circle cx="24" cy="32" r="2.8" fill="#4A423B"/>
+          <circle cx="40" cy="32" r="2.8" fill="#4A423B"/>
+          <ellipse cx="19" cy="38" rx="3.2" ry="2" fill="#F5A6B4" opacity="0.7"/>
+          <ellipse cx="45" cy="38" rx="3.2" ry="2" fill="#F5A6B4" opacity="0.7"/>
+          <path d="M28 37l4 5 4-5h-8Z" fill="#F2994A" stroke="#D47425" stroke-width="1.5" stroke-linejoin="round"/>
+        </svg>
+        <span class="font-display font-bold text-sm tracking-tight text-charcoal">Piky Pollito 3D</span>
+      </div>
+
+      <h1 class="font-display font-bold text-[30px] sm:text-4xl text-charcoal tracking-tight leading-tight mb-3.5">
+        Diseñá tu placa personalizada
+      </h1>
+      <p class="text-[15px] text-[#5F564E] max-w-lg leading-relaxed">
+        Para nacimientos, cumpleaños y aniversarios. Elegí colores, forma y textos, y mirá cómo queda antes de pedirla.
+      </p>
+    </div>
+  </header>
+
+  <!-- ================= CONTENIDO PRINCIPAL ================= -->
+  <main class="flex-1 w-full max-w-6xl mx-auto px-4 pb-16">
+
+    <!-- INTERRUPTOR PRINCIPAL: SIN LUZ / CON LUZ LED -->
+    <div class="max-w-md mx-auto mb-6 bg-softwhite p-1.5 rounded-2xl border border-sand shadow-sm grid grid-cols-2 gap-1.5">
+      <button type="button" id="btn-led-off" aria-pressed="true"
+        class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl font-display font-bold text-xs sm:text-sm transition-all cursor-pointer">
+        ☀️ Sin luz · $30.000
+      </button>
+      <button type="button" id="btn-led-on" aria-pressed="false"
+        class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl font-display font-bold text-xs sm:text-sm transition-all cursor-pointer">
+        💡 Con luz LED · $45.000
+      </button>
+    </div>
+
+    <!-- GRID PRINCIPAL: VISTA PREVIA (IZQ / FIJA ARRIBA EN MÓVIL) + CONTROLES (DER) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- ---------- COLUMNA IZQUIERDA: VISTA PREVIA ---------- -->
+      <section id="preview-section"
+        class="lg:col-span-6 sticky top-2 lg:top-6 z-40 bg-softwhite/95 lg:bg-softwhite backdrop-blur-sm lg:backdrop-blur-none rounded-3xl border border-sand px-3 py-2 lg:p-6 shadow-md lg:shadow-sm flex flex-col items-center relative">
+        <!-- Capa interna para recortar solo el halo ambiental sin anular sticky -->
+        <div class="pointer-events-none absolute inset-0 rounded-3xl overflow-hidden">
+          <div id="preview-ambient-glow"
+            class="absolute inset-0 opacity-0 transition-opacity duration-500"
+            style="background: radial-gradient(circle at 50% 45%, rgba(255, 224, 130, 0.45) 0%, rgba(255, 224, 130, 0) 68%);">
+          </div>
+        </div>
+
+        <!-- Barra superior de estado (oculta en móvil para ahorrar alto) -->
+        <div class="hidden lg:flex w-full items-center justify-between mb-4 relative z-10">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-[#8C837A]">Vista previa referencial</span>
+          <span id="preview-badge-led" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#F4EFE7] text-[#6D655E]">
+            Sin luz · $30.000
+          </span>
+        </div>
+
+        <!-- Contenedor central de la placa + base 3D -->
+        <div id="plaque-stage" class="w-full flex flex-col items-center justify-center py-1 lg:py-3 relative z-10">
+          <!-- Placa principal -->
+          <div id="plaque-outer"
+            class="plaque-shell w-full max-w-[360px] flex flex-col items-center justify-center transition-all duration-300 relative"
+            style="background-color: #FFF9F0;">
+
+            <!-- Silueta de nube SVG (solo visible cuando se elige Nube) -->
+            <svg id="cloud-svg-bg" class="hidden absolute inset-0 w-full h-full pointer-events-none drop-shadow-md" viewBox="0 0 360 320" preserveAspectRatio="none" aria-hidden="true">
+              <path id="cloud-svg-path"
+                d="M78 286 C35 286 12 258 12 222 C12 192 30 166 56 158 C52 146 50 134 54 122 C63 90 94 72 124 78 C139 42 174 20 212 26 C248 31 275 58 282 92 C318 92 348 122 348 160 C348 178 342 194 330 206 C340 220 344 238 336 256 C326 278 304 286 280 286 Z"
+                fill="#FFF9F0" stroke="#EFA7B4" stroke-width="10" stroke-linejoin="round"/>
+            </svg>
+
+            <!-- Interior de la placa -->
+            <div id="plaque-inner"
+              class="w-full flex flex-col items-center text-center relative z-10 transition-all duration-300">
+
+              <!-- Estrellitas decorativas superiores -->
+              <div id="plaque-stars" class="flex items-center gap-3 mb-1.5 opacity-85" style="color: #EFA7B4;">
+                <span class="text-[11px]">✦</span>
+                <span class="text-sm">✧</span>
+                <span class="text-[11px]">✦</span>
+              </div>
+
+              <!-- Marco de motivo central / foto opcional -->
+              <div id="plaque-photo-frame"
+                class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border-[3px] overflow-hidden bg-[#FAF6F0]/90 flex items-center justify-center shadow-inner mb-2 shrink-0"
+                style="border-color: #EFA7B4;">
+                <div id="preview-photo-placeholder" class="w-full h-full flex items-center justify-center p-1.5">
+                  <!-- SVG dinámico -->
+                </div>
+                <img id="preview-photo-img" src="" alt="Foto de vista previa" class="w-full h-full object-cover hidden" />
+              </div>
+
+              <!-- Título principal (Nombre / Pareja) -->
+              <h2 id="preview-title"
+                class="font-display font-bold text-2xl sm:text-3xl leading-tight break-words w-full plaque-title-3d"
+                style="color: #EFA7B4;">
+                Helena
+              </h2>
+
+              <!-- Subtítulo -->
+              <p id="preview-subtitle"
+                class="text-[11px] sm:text-xs font-semibold mt-0.5 mb-2 opacity-85"
+                style="color: #5A4B42;">
+                Bienvenida al mundo
+              </p>
+
+              <!-- Línea divisoria -->
+              <div id="plaque-divider" class="w-24 h-1 rounded-full mb-3 opacity-80" style="background-color: #EFA7B4;"></div>
+
+              <!-- Grilla inferior de tarjetitas en relieve (estilo referencia) -->
+              <div id="preview-details" class="w-full grid grid-cols-4 gap-1.5 sm:gap-2">
+                <!-- Tarjetitas dinámicas -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Base de apoyo 3D inferior -->
+          <div id="plaque-base"
+            class="w-[62%] max-w-[230px] h-5 sm:h-6 rounded-b-xl rounded-t-sm -mt-1 plaque-base-3d transition-colors duration-300 relative z-20"
+            style="background-color: #EFA7B4;"></div>
+        </div>
+
+        <!-- Ficha rápida: Medidas y valor orientativo (visible en escritorio) -->
+        <div class="hidden lg:flex w-full max-w-[360px] mt-3 px-3.5 py-2.5 rounded-2xl bg-[#FAF6F0] border border-[#EAE1D4] items-center justify-between text-[11px] sm:text-xs relative z-10">
+          <span class="font-semibold text-[#6E655D]">📏 Medidas: <strong class="text-charcoal">18 × 16 cm</strong></span>
+          <span id="preview-price" class="font-display font-bold text-charcoal bg-white px-2.5 py-1 rounded-full border border-[#E6DCD0]">
+            $30.000
+          </span>
+        </div>
+
+        <!-- Chips de extras seleccionados (visible en escritorio) -->
+        <div id="preview-extras-list" class="hidden lg:flex flex-wrap justify-center gap-2 mt-3 min-h-[24px] relative z-10"></div>
+
+        <!-- Nota de fidelidad + micro-sello Piky Pollito 3D (visible en escritorio) -->
+        <div class="hidden lg:flex w-full mt-4 pt-3 border-t border-[#EFE8DE] flex-col sm:flex-row items-center justify-between gap-2 text-[10px] text-[#8C837A] relative z-10">
+          <span>Vista referencial de textos y colores; el acabado real respeta la impresión 3D.</span>
+          <span class="font-display font-bold text-charcoal shrink-0">Piky Pollito 3D</span>
+        </div>
+      </section>
+
+      <!-- ---------- COLUMNA DERECHA: PANEL DE EDICIÓN ---------- -->
+      <section class="lg:col-span-6 space-y-5">
+
+        <!-- 1. Ocasión -->
+        <div class="bg-softwhite rounded-3xl border border-sand p-5 shadow-sm">
+          <label class="block text-xs font-bold uppercase tracking-wider text-[#8C837A] mb-3">1. Elegí la ocasión</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-occasion="nacimiento" class="occasion-btn py-2.5 px-2 rounded-xl font-display font-bold text-xs sm:text-sm border transition-all cursor-pointer">
+              👶 Nacimiento
+            </button>
+            <button type="button" data-occasion="cumpleanos" class="occasion-btn py-2.5 px-2 rounded-xl font-display font-bold text-xs sm:text-sm border transition-all cursor-pointer">
+              🎂 Cumpleaños
+            </button>
+            <button type="button" data-occasion="aniversario" class="occasion-btn py-2.5 px-2 rounded-xl font-display font-bold text-xs sm:text-sm border transition-all cursor-pointer">
+              💞 Parejas
+            </button>
+          </div>
+        </div>
+
+        <!-- 2. Forma -->
+        <div class="bg-softwhite rounded-3xl border border-sand p-5 shadow-sm">
+          <label class="block text-xs font-bold uppercase tracking-wider text-[#8C837A] mb-3">2. Forma de la placa</label>
+          <div id="shape-buttons" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <!-- Se genera con JS -->
+          </div>
+        </div>
+
+        <!-- 3. Textos y datos -->
+        <div class="bg-softwhite rounded-3xl border border-sand p-5 shadow-sm space-y-4">
+          <label class="block text-xs font-bold uppercase tracking-wider text-[#8C837A]">3. Personalizá los textos</label>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="input-title" id="label-title" class="block text-xs font-semibold text-charcoal mb-1">Nombre del bebé</label>
+              <input id="input-title" type="text" maxlength="28"
+                class="w-full rounded-xl border border-[#DED4C7] bg-[#FAF6F0]/60 px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#EFA7B4]" />
+            </div>
+            <div>
+              <label for="input-subtitle" class="block text-xs font-semibold text-charcoal mb-1">Subtítulo o frase</label>
+              <input id="input-subtitle" type="text" maxlength="38"
+                class="w-full rounded-xl border border-[#DED4C7] bg-[#FAF6F0]/60 px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#EFA7B4]" />
+            </div>
+          </div>
+
+          <!-- Campos dinámicos (Fecha, Hora, Peso, Altura, etc.) -->
+          <div id="dynamic-fields-container" class="grid grid-cols-2 gap-3 pt-1"></div>
+
+          <!-- Foto opcional -->
+          <div class="pt-2 border-t border-[#EFE8DE] flex flex-wrap items-center gap-2">
+            <label for="input-photo" class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#DED4C7] hover:bg-[#F1EAE0] cursor-pointer transition-colors">
+              📷 Subir foto de prueba
+            </label>
+            <input id="input-photo" type="file" accept="image/*" class="hidden" />
+            <button type="button" id="btn-clear-photo" class="hidden text-xs font-semibold text-[#A0626E] hover:underline px-2 py-1 cursor-pointer">
+              Volver a ilustración
+            </button>
+          </div>
+        </div>
+
+        <!-- 4. Colores -->
+        <div class="bg-softwhite rounded-3xl border border-sand p-5 shadow-sm space-y-4">
+          <label class="block text-xs font-bold uppercase tracking-wider text-[#8C837A]">4. Colores de filamento</label>
+          <div>
+            <div class="flex justify-between text-xs mb-2">
+              <span class="font-semibold text-charcoal">Fondo / Base</span>
+              <span id="label-base-color" class="text-[#8C837A]"></span>
+            </div>
+            <div id="base-color-swatches" class="flex flex-wrap gap-2"></div>
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-2">
+              <span class="font-semibold text-charcoal">Marco, título e íconos</span>
+              <span id="label-accent-color" class="text-[#8C837A]"></span>
+            </div>
+            <div id="accent-color-swatches" class="flex flex-wrap gap-2"></div>
+          </div>
+        </div>
+
+        <!-- 5. Extras opcionales -->
+        <div class="bg-softwhite rounded-3xl border border-sand p-5 shadow-sm">
+          <label class="block text-xs font-bold uppercase tracking-wider text-[#8C837A] mb-3">5. Opcionales extra</label>
+          <div id="extras-container" class="space-y-2"></div>
+        </div>
+
+        <!-- Botones de acción (WhatsApp + Copiar) -->
+        <div class="bg-softwhite rounded-3xl border border-sand p-5 shadow-sm space-y-2.5">
+          <!-- Resumen de medidas y precio visible en móvil (se oculta en escritorio donde ya aparece bajo la placa) -->
+          <div class="lg:hidden flex items-center justify-between text-xs px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#EAE1D4] mb-1">
+            <span class="font-semibold text-[#6E655D]">📏 Medidas: <strong class="text-charcoal">18 × 16 cm</strong></span>
+            <span id="preview-price-mobile" class="font-display font-bold text-charcoal">$30.000</span>
+          </div>
+          <p class="lg:hidden text-[10px] text-[#8C837A] text-center pb-1">
+            Vista referencial de textos y colores; el acabado real respeta la impresión 3D. · <strong>Piky Pollito 3D</strong>
+          </p>
+
+          <a id="btn-whatsapp" href="#" target="_blank" rel="noopener noreferrer"
+            class="w-full flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl font-display font-bold text-sm sm:text-base text-white bg-[#25D366] hover:bg-[#1FB859] shadow-md transition-all cursor-pointer">
+            📲 Pedir así por WhatsApp
+          </a>
+          <button type="button" id="btn-copy"
+            class="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-2xl font-display font-bold text-xs sm:text-sm text-charcoal bg-[#FAF6F0] border border-[#DED4C7] hover:bg-[#F1EAE0] transition-all cursor-pointer">
+            📋 Copiar resumen del pedido
+          </button>
+          <p id="copy-feedback" class="hidden text-center text-xs font-semibold text-[#3C8E5A] pt-1">
+            ¡Resumen copiado al portapapeles!
+          </p>
+        </div>
+
+      </section>
+    </div>
+
+    <!-- ================= GALERÍA INFERIOR: MÁS MODELOS TERMINADOS ================= -->
+    <section id="galeria-modelos" class="mt-16 pt-10 border-t border-sand scroll-mt-6">
+      <div class="text-center max-w-xl mx-auto mb-8">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-[#8C837A]">Inspiración real</span>
+        <h2 class="font-display font-bold text-2xl sm:text-3xl text-charcoal mt-1">
+          Más modelos distintos terminados
+        </h2>
+        <p class="text-xs sm:text-sm text-[#7A7067] mt-1">
+          Cada pieza se personaliza con tu paleta favorita y datos escritos antes de imprimir.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <article class="bg-softwhite rounded-3xl border border-sand overflow-hidden shadow-sm">
+          <img src="https://placehold.co/600x450/FCE4EC/880E4F?text=Nacimiento+Rosa" alt="Placa de nacimiento rosa" class="w-full h-44 object-cover" />
+          <div class="p-4">
+            <h3 class="font-display font-bold text-sm text-charcoal">Nacimiento Arco Pastel</h3>
+            <p class="text-xs text-[#7A7067] mt-1">Nombre, fecha, hora, peso y altura en relieve.</p>
+          </div>
+        </article>
+        <article class="bg-softwhite rounded-3xl border border-sand overflow-hidden shadow-sm">
+          <img src="https://placehold.co/600x450/E3F2FD/1565C0?text=Nacimiento+Celeste" alt="Placa de nacimiento celeste" class="w-full h-44 object-cover" />
+          <div class="p-4">
+            <h3 class="font-display font-bold text-sm text-charcoal">Nacimiento Nube / Cuadro</h3>
+            <p class="text-xs text-[#7A7067] mt-1">Con tarjetitas inferiores e íconos en relieve.</p>
+          </div>
+        </article>
+        <article class="bg-softwhite rounded-3xl border border-sand overflow-hidden shadow-sm">
+          <img src="https://placehold.co/600x450/FFF8E1/B26A00?text=Cumpleanos+LED" alt="Placa de cumpleaños con luz LED" class="w-full h-44 object-cover" />
+          <div class="p-4">
+            <h3 class="font-display font-bold text-sm text-charcoal">Cumpleaños con luz LED</h3>
+            <p class="text-xs text-[#7A7067] mt-1">Ideal para edades especiales y décadas.</p>
+          </div>
+        </article>
+        <article class="bg-softwhite rounded-3xl border border-sand overflow-hidden shadow-sm">
+          <img src="https://placehold.co/600x450/F3E5F5/6A1B9A?text=Parejas+Aniversario" alt="Placa de pareja y aniversario" class="w-full h-44 object-cover" />
+          <div class="p-4">
+            <h3 class="font-display font-bold text-sm text-charcoal">Aniversario & Parejas</h3>
+            <p class="text-xs text-[#7A7067] mt-1">Tipografía romántica con fecha y dedicatoria.</p>
+          </div>
+        </article>
+      </div>
+
+      <div class="text-center mt-8">
+        <a href="https://www.instagram.com/3d.pikypollito/?hl=es" target="_blank" rel="noopener noreferrer"
+          class="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-charcoal text-white font-display font-bold text-sm hover:opacity-90 transition-opacity shadow-sm">
+          Ver un montón de modelos más →
+        </a>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ================= BOTÓN FLOTANTE INTELIGENTE ================= -->
+  <button type="button" id="btn-floating-nav"
+    class="fixed right-4 bottom-5 z-50 flex items-center gap-2 px-4 py-2.5 rounded-full bg-charcoal text-white font-display font-bold text-xs shadow-lg hover:scale-105 transition-all cursor-pointer">
+    <span id="floating-nav-text">Más modelos terminados</span>
+    <span id="floating-nav-icon">↓</span>
+  </button>
+
+  <!-- ================= PIE DE PÁGINA ================= -->
+  <footer class="bg-softwhite border-t border-sand py-6 px-4 text-center">
+    <div class="inline-flex items-center gap-2">
+      <svg class="w-6 h-6" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <circle cx="32" cy="36" r="20" fill="#FFE699" stroke="#D9A73E" stroke-width="2.5"/>
+        <path d="M27 17c1.5-5 5-7 5-7s3.5 2 5 7" stroke="#D9A73E" stroke-width="2.5" stroke-linecap="round"/>
+        <circle cx="24" cy="32" r="2.8" fill="#4A423B"/>
+        <circle cx="40" cy="32" r="2.8" fill="#4A423B"/>
+        <path d="M28 37l4 5 4-5h-8Z" fill="#F2994A" stroke="#D47425" stroke-width="1.5" stroke-linejoin="round"/>
+      </svg>
+      <span class="font-display font-bold text-sm text-charcoal">Piky Pollito 3D</span>
+    </div>
+    <p class="text-[11px] text-[#8C837A] mt-1">
+      Impresión 3D personalizada · Placas con base de apoyo (18 × 16 cm) · Uso interior con luz LED fría.
+    </p>
+  </footer>
+
+  <!-- ================= LÓGICA DEL SIMULADOR ================= -->
+  <script>
+    // WhatsApp real en formato internacional (Argentina + Mar del Plata)
+    const WHATSAPP_NUMBER = '5492235784926';
+
+    const BASE_COLORS = [
+      { id: 'crema', name: 'Crema Cálido', hex: '#FFF9F0' },
+      { id: 'blanco', name: 'Blanco Mate', hex: '#FFFFFF' },
+      { id: 'marfil', name: 'Marfil Suave', hex: '#F6EFE4' },
+      { id: 'arena', name: 'Arena Pastel', hex: '#EFE5D6' },
+    ];
+
+    const ACCENT_COLORS = [
+      { id: 'rosa', name: 'Rosa Pastel', hex: '#EFA7B4' },
+      { id: 'terracota', name: 'Terracota Suave', hex: '#D47F6A' },
+      { id: 'celeste', name: 'Azul Pastel', hex: '#88B7D5' },
+      { id: 'salvia', name: 'Verde Salvia', hex: '#8AB09A' },
+      { id: 'lila', name: 'Lila Suave', hex: '#B79FD3' },
+      { id: 'azul', name: 'Azul Marino', hex: '#28537A' },
+    ];
+
+    const SHAPES = [
+      { id: 'rectangulo', name: 'Rectángulo', icon: '▭' },
+      { id: 'arco', name: 'Arco', icon: '⌒' },
+      { id: 'nube', name: 'Nube', icon: '☁' },
+      { id: 'circulo', name: 'Círculo', icon: '◯' },
+    ];
+
+    const EXTRAS = [
+      { id: 'cumplemes', label: 'Set discos "cumple-mes" (1 a 12)' },
+      { id: 'llavero', label: 'Llavero réplica para padrinos / abuelos' },
+      { id: 'dedicatoria', label: 'Plaquita extra con dedicatoria atrás' },
+    ];
+
+    const OCCASION_PRESETS = {
+      nacimiento: {
+        label: 'Nacimiento / Bienvenida',
+        titleLabel: 'Nombre del bebé',
+        title: 'Helena',
+        subtitle: 'Bienvenida al mundo',
+        titleFontClass: 'font-display font-bold tracking-tight',
+        titleSizeClass: 'text-2xl sm:text-3xl',
+        fields: [
+          {
+            id: 'date',
+            label: 'Fecha',
+            value: '04.12.2026',
+            icon: '📅',
+            svg: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="4"/><rect x="7" y="2" width="2.8" height="5" rx="1.4"/><rect x="14.2" y="2" width="2.8" height="5" rx="1.4"/><rect x="6" y="10" width="12" height="8" rx="1.5" fill="rgba(255,255,255,0.45)"/></svg>`
+          },
+          {
+            id: 'time',
+            label: 'Hora',
+            value: '08:30 hs',
+            icon: '⏰',
+            svg: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v5.2l3.5 2" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`
+          },
+          {
+            id: 'weight',
+            label: 'Peso',
+            value: '3,250 kg',
+            icon: '⚖️',
+            svg: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8.5 7.5a3.5 3.5 0 1 1 7 0V9h2.2a2 2 0 0 1 1.9 1.4l1.9 6.5A3 3 0 0 1 18.6 21H5.4a3 3 0 0 1-2.9-3.9l1.9-6.5A2 2 0 0 1 6.3 9h2.2V7.5Zm2.2 0V9h2.6V7.5a1.3 1.3 0 1 0-2.6 0Z"/><circle cx="12" cy="14.5" r="2.2" fill="rgba(255,255,255,0.5)"/></svg>`
+          },
+          {
+            id: 'size',
+            label: 'Altura',
+            value: '50 cm',
+            icon: '📏',
+            svg: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="2" y="7.5" width="20" height="9" rx="2.5"/><path d="M6.5 7.5v3.5M10 7.5v2.2M13.5 7.5v3.5M17 7.5v2.2" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round"/></svg>`
+          },
+        ],
+        placeholderSvg: `
+          <svg class="w-12 h-12" viewBox="0 0 80 60" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M10 50 A30 30 0 0 1 70 50" stroke="#D98C70" stroke-width="9" stroke-linecap="round"/>
+            <path d="M21 50 A19 19 0 0 1 59 50" stroke="#EFA7B4" stroke-width="9" stroke-linecap="round"/>
+            <path d="M32 50 A8 8 0 0 1 48 50" stroke="#F6CFD6" stroke-width="7" stroke-linecap="round"/>
+          </svg>
+        `
+      },
+      cumpleanos: {
+        label: 'Cumpleaños',
+        titleLabel: 'Nombre del homenajeado/a',
+        title: 'Sofía',
+        subtitle: '¡Felices 30 años!',
+        titleFontClass: 'font-festive font-normal',
+        titleSizeClass: 'text-2xl sm:text-3xl',
+        fields: [
+          {
+            id: 'age',
+            label: 'Edad',
+            value: '30 años',
+            icon: '🎉',
+            svg: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.4 5.8L20.5 8.5l-4.6 4.1 1.4 6.1L12 15.6 6.7 18.7l1.4-6.1-4.6-4.1 6.1-.7L12 2z"/></svg>`
+          },
+          {
+            id: 'date',
+            label: 'Fecha',
+            value: '18.04.2026',
+            icon: '📅',
+            svg: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="4"/><rect x="7" y="2" width="2.8" height="5" rx="1.4"/><rect x="14.2" y="2" width="2.8" height="5" rx="1.4"/><rect x="6" y="10" width="12" height="8" rx="1.5" fill="rgba(255,255,255,0.45)"/></svg>`
+          },
+          {
+            id: 'wish',
+            label: 'Deseo',
+            value: 'Salud y amor',
+            icon: '✨',
+            svg: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/></svg>`
+          },
+        ],
+        placeholderSvg: `
+          <svg class="w-11 h-11" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <rect x="12" y="34" width="40" height="20" rx="6" fill="#F6CFD6" stroke="#D98C70" stroke-width="2.5"/>
+            <path d="M12 42c6 4 10-4 16 0s10-4 16 0 6-2 8-2" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+            <rect x="29" y="18" width="6" height="16" rx="3" fill="#88B7D5"/>
+            <path d="M32 10c3 3 3 6 0 8-3-2-3-5 0-8Z" fill="#F2B84B"/>
+          </svg>
+        `
+      },
+      aniversario: {
+        label: 'Parejas / Aniversario',
+        titleLabel: 'Nombres de la pareja',
+        title: 'Luli & Santi',
+        subtitle: 'Juntos por siempre',
+        titleFontClass: 'font-romantic font-normal tracking-wide',
+        titleSizeClass: 'text-3xl sm:text-4xl',
+        fields: [
+          {
+            id: 'date',
+            label: 'Desde',
+            value: '14.02.2020',
+            icon: '📅',
+            svg: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="4"/><rect x="7" y="2" width="2.8" height="5" rx="1.4"/><rect x="14.2" y="2" width="2.8" height="5" rx="1.4"/><rect x="6" y="10" width="12" height="8" rx="1.5" fill="rgba(255,255,255,0.45)"/></svg>`
+          },
+          {
+            id: 'years',
+            label: 'Aniversario',
+            value: '6 años',
+            icon: '💞',
+            svg: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7-4.5-9.2-8.7C1 8.8 3.2 5 7 5c2 0 3.7 1.1 5 2.9C13.3 6.1 15 5 17 5c3.8 0 6 3.8 4.2 7.3C19 16.5 12 21 12 21z"/></svg>`
+          },
+          {
+            id: 'place',
+            label: 'Lugar',
+            value: 'Mar del Plata',
+            icon: '📍',
+            svg: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7.5 7.5 0 0 0-7.5 7.5c0 5.3 7.5 12.5 7.5 12.5s7.5-7.2 7.5-12.5A7.5 7.5 0 0 0 12 2zm0 10.2a2.7 2.7 0 1 1 0-5.4 2.7 2.7 0 0 1 0 5.4z"/></svg>`
+          },
+        ],
+        placeholderSvg: `
+          <svg class="w-11 h-11" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M32 52S12 39 12 25c0-6.5 5-11 11-11 4 0 7.5 2 9 5 1.5-3 5-5 9-5 6 0 11 4.5 11 11 0 14-20 27-20 27Z" fill="#EFA7B4" stroke="#D47F6A" stroke-width="2.5" stroke-linejoin="round"/>
+          </svg>
+        `
+      },
+    };
+
+    const state = {
+      occasion: 'nacimiento',
+      led: false,
+      shape: SHAPES[0], // Rectángulo por defecto (estilo referencia)
+      baseColor: BASE_COLORS[0],
+      accentColor: ACCENT_COLORS[0],
+      customPhotoUrl: null,
+      fieldsData: {},
+    };
+
+    // Referencias DOM
+    const btnLedOff = document.getElementById('btn-led-off');
+    const btnLedOn = document.getElementById('btn-led-on');
+    const shapeButtons = document.getElementById('shape-buttons');
+    const inputTitle = document.getElementById('input-title');
+    const labelTitle = document.getElementById('label-title');
+    const inputSubtitle = document.getElementById('input-subtitle');
+    const dynamicFieldsContainer = document.getElementById('dynamic-fields-container');
+    const baseColorSwatches = document.getElementById('base-color-swatches');
+    const accentColorSwatches = document.getElementById('accent-color-swatches');
+    const labelBaseColor = document.getElementById('label-base-color');
+    const labelAccentColor = document.getElementById('label-accent-color');
+    const extrasContainer = document.getElementById('extras-container');
+    const inputPhoto = document.getElementById('input-photo');
+    const btnClearPhoto = document.getElementById('btn-clear-photo');
+
+    const plaqueOuter = document.getElementById('plaque-outer');
+    const cloudSvgBg = document.getElementById('cloud-svg-bg');
+    const cloudSvgPath = document.getElementById('cloud-svg-path');
+    const plaqueStars = document.getElementById('plaque-stars');
+    const plaquePhotoFrame = document.getElementById('plaque-photo-frame');
+    const previewPhotoPlaceholder = document.getElementById('preview-photo-placeholder');
+    const previewPhotoImg = document.getElementById('preview-photo-img');
+    const previewTitle = document.getElementById('preview-title');
+    const previewSubtitle = document.getElementById('preview-subtitle');
+    const plaqueDivider = document.getElementById('plaque-divider');
+    const previewDetails = document.getElementById('preview-details');
+    const plaqueBase = document.getElementById('plaque-base');
+    const previewAmbientGlow = document.getElementById('preview-ambient-glow');
+    const previewBadgeLed = document.getElementById('preview-badge-led');
+    const previewPrice = document.getElementById('preview-price');
+    const previewPriceMobile = document.getElementById('preview-price-mobile');
+    const previewExtrasList = document.getElementById('preview-extras-list');
+    const btnWhatsapp = document.getElementById('btn-whatsapp');
+    const btnCopy = document.getElementById('btn-copy');
+    const copyFeedback = document.getElementById('copy-feedback');
+
+    const btnFloatingNav = document.getElementById('btn-floating-nav');
+    const floatingNavText = document.getElementById('floating-nav-text');
+    const floatingNavIcon = document.getElementById('floating-nav-icon');
+    const galeriaSection = document.getElementById('galeria-modelos');
+
+    function renderShapes() {
+      shapeButtons.innerHTML = '';
+      SHAPES.forEach(s => {
+        const active = s.id === state.shape.id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `py-2 px-2 rounded-xl text-xs font-display font-bold border transition-all cursor-pointer flex items-center justify-center gap-1 ${
+          active ? 'bg-charcoal text-white border-charcoal shadow-sm' : 'bg-[#FAF6F0] text-charcoal border-[#DED4C7] hover:bg-[#F1EAE0]'
+        }`;
+        btn.innerHTML = `<span>${s.icon}</span><span>${s.name}</span>`;
+        btn.addEventListener('click', () => {
+          state.shape = s;
+          renderShapes();
+          updatePreview();
+        });
+        shapeButtons.appendChild(btn);
+      });
+    }
+
+    function renderColorSwatches() {
+      baseColorSwatches.innerHTML = '';
+      BASE_COLORS.forEach(c => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.title = c.name;
+        btn.className = `w-8 h-8 rounded-full border-2 transition-transform cursor-pointer ${
+          state.baseColor.id === c.id ? 'border-charcoal scale-110 shadow-sm' : 'border-[#D8CFC2]'
+        }`;
+        btn.style.backgroundColor = c.hex;
+        btn.addEventListener('click', () => {
+          state.baseColor = c;
+          renderColorSwatches();
+          updatePreview();
+        });
+        baseColorSwatches.appendChild(btn);
+      });
+
+      accentColorSwatches.innerHTML = '';
+      ACCENT_COLORS.forEach(c => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.title = c.name;
+        btn.className = `w-8 h-8 rounded-full border-2 transition-transform cursor-pointer ${
+          state.accentColor.id === c.id ? 'border-charcoal scale-110 shadow-sm' : 'border-white shadow-sm'
+        }`;
+        btn.style.backgroundColor = c.hex;
+        btn.addEventListener('click', () => {
+          state.accentColor = c;
+          renderColorSwatches();
+          updatePreview();
+        });
+        accentColorSwatches.appendChild(btn);
+      });
+
+      labelBaseColor.textContent = state.baseColor.name;
+      labelAccentColor.textContent = state.accentColor.name;
+    }
+
+    function renderExtras() {
+      extrasContainer.innerHTML = '';
+      EXTRAS.forEach(ex => {
+        const label = document.createElement('label');
+        label.className = 'flex items-center gap-2.5 p-2.5 rounded-xl bg-[#FAF6F0]/70 border border-[#EAE1D4] text-xs font-medium text-charcoal cursor-pointer hover:bg-[#F3ECE1] transition-colors';
+        label.innerHTML = `
+          <input type="checkbox" value="${ex.label}" class="extra-checkbox w-4 h-4 accent-[#4A423B] rounded" />
+          <span>${ex.label}</span>
+        `;
+        label.querySelector('input').addEventListener('change', updatePreview);
+        extrasContainer.appendChild(label);
+      });
+    }
+
+    function loadOccasion(occKey) {
+      state.occasion = occKey;
+      const preset = OCCASION_PRESETS[occKey];
+
+      document.querySelectorAll('.occasion-btn').forEach(btn => {
+        const active = btn.dataset.occasion === occKey;
+        btn.className = `occasion-btn py-2.5 px-2 rounded-xl font-display font-bold text-xs sm:text-sm border transition-all cursor-pointer ${
+          active ? 'bg-charcoal text-white border-charcoal shadow-sm' : 'bg-[#FAF6F0] text-charcoal border-[#DED4C7] hover:bg-[#F1EAE0]'
+        }`;
+      });
+
+      labelTitle.textContent = preset.titleLabel;
+      inputTitle.value = preset.title;
+      inputSubtitle.value = preset.subtitle;
+
+      state.fieldsData = {};
+      dynamicFieldsContainer.innerHTML = '';
+      preset.fields.forEach(f => {
+        state.fieldsData[f.id] = { ...f };
+        const wrap = document.createElement('div');
+        wrap.innerHTML = `
+          <label for="field-${f.id}" class="block text-xs font-semibold text-charcoal mb-1">${f.icon} ${f.label}</label>
+          <input id="field-${f.id}" type="text" maxlength="20" value="${f.value}"
+            class="w-full rounded-xl border border-[#DED4C7] bg-[#FAF6F0]/60 px-3 py-2 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#EFA7B4]" />
+        `;
+        wrap.querySelector('input').addEventListener('input', e => {
+          state.fieldsData[f.id].value = e.target.value;
+          updatePreview();
+        });
+        dynamicFieldsContainer.appendChild(wrap);
+      });
+
+      updatePreview();
+    }
+
+    function getSelectedExtras() {
+      return Array.from(document.querySelectorAll('.extra-checkbox:checked')).map(cb => cb.value);
+    }
+
+    function buildSummaryText() {
+      const preset = OCCASION_PRESETS[state.occasion];
+      const extras = getSelectedExtras();
+      const priceText = state.led ? '$45.000 (con luz LED)' : '$30.000 (sin luz)';
+      const lines = [
+        '¡Hola Piky Pollito 3D! Quiero pedir una placa personalizada:',
+        `• Ocasión: ${preset.label}`,
+        '• Medidas: 18 × 16 cm',
+        `• Forma: ${state.shape.name}`,
+        `• Iluminación: ${state.led ? 'Con luz LED' : 'Sin iluminación'}`,
+        `• Valor orientativo: ${priceText}`,
+        `• Título: ${inputTitle.value.trim() || preset.title}`,
+        `• Subtítulo: ${inputSubtitle.value.trim() || preset.subtitle}`,
+      ];
+      Object.values(state.fieldsData).forEach(f => {
+        if (f.value.trim()) lines.push(`• ${f.label}: ${f.value.trim()}`);
+      });
+      lines.push(`• Color base: ${state.baseColor.name}`);
+      lines.push(`• Color marco/relieve: ${state.accentColor.name}`);
+      lines.push(`• Foto: ${state.customPhotoUrl ? 'Envío foto por acá' : 'Ilustración / a confirmar'}`);
+      if (extras.length) lines.push(`• Extras: ${extras.join(', ')}`);
+      return lines.join('\n');
+    }
+
+    function updateLedButtons() {
+      if (state.led) {
+        btnLedOn.setAttribute('aria-pressed', 'true');
+        btnLedOff.setAttribute('aria-pressed', 'false');
+        btnLedOn.className = 'flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl font-display font-bold text-xs sm:text-sm transition-all cursor-pointer bg-[#FFF3D1] text-[#7A5412] border border-[#EED286] shadow-sm';
+        btnLedOff.className = 'flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl font-display font-bold text-xs sm:text-sm transition-all cursor-pointer text-[#7A7067] hover:bg-[#FAF6F0]';
+      } else {
+        btnLedOff.setAttribute('aria-pressed', 'true');
+        btnLedOn.setAttribute('aria-pressed', 'false');
+        btnLedOff.className = 'flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl font-display font-bold text-xs sm:text-sm transition-all cursor-pointer bg-charcoal text-white shadow-sm';
+        btnLedOn.className = 'flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl font-display font-bold text-xs sm:text-sm transition-all cursor-pointer text-[#7A7067] hover:bg-[#FAF6F0]';
+      }
+    }
+
+    function updatePreview() {
+      updateLedButtons();
+
+      // Forma y colores de la placa
+      const isCloud = state.shape.id === 'nube';
+      plaqueOuter.className = `plaque-shell w-full max-w-[360px] flex flex-col items-center justify-center transition-all duration-300 relative plaque-shape-${state.shape.id} ${
+        state.led ? 'led-glow' : ''
+      }`;
+
+      if (isCloud) {
+        cloudSvgBg.classList.remove('hidden');
+        cloudSvgPath.setAttribute('fill', state.baseColor.hex);
+        cloudSvgPath.setAttribute('stroke', state.accentColor.hex);
+        plaqueOuter.style.backgroundColor = 'transparent';
+        plaqueOuter.style.border = 'none';
+        plaqueOuter.style.boxShadow = state.led ? '' : 'none';
+      } else {
+        cloudSvgBg.classList.add('hidden');
+        plaqueOuter.style.backgroundColor = state.baseColor.hex;
+        plaqueOuter.style.border = `10px solid ${state.accentColor.hex}`;
+        plaqueOuter.style.boxShadow = state.led ? '' : '0 10px 24px rgba(74, 66, 59, 0.12), inset 0 3px 10px rgba(74, 66, 59, 0.08)';
+      }
+
+      // Colores de elementos internos y base
+      plaqueStars.style.color = state.accentColor.hex;
+      plaquePhotoFrame.style.borderColor = state.accentColor.hex;
+      previewTitle.style.color = state.accentColor.hex;
+      plaqueDivider.style.backgroundColor = state.accentColor.hex;
+      plaqueBase.style.backgroundColor = state.accentColor.hex;
+
+      // LED y precios
+      const currentPrice = state.led ? '$45.000' : '$30.000';
+      previewAmbientGlow.style.opacity = state.led ? '1' : '0';
+      previewBadgeLed.textContent = state.led ? '💡 Con luz LED · $45.000' : 'Sin luz · $30.000';
+      previewBadgeLed.className = state.led
+        ? 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#FFF3D1] text-[#8B651E]'
+        : 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#F4EFE7] text-[#6D655E]';
+      previewPrice.textContent = currentPrice;
+      if (previewPriceMobile) previewPriceMobile.textContent = currentPrice;
+
+      // Textos y fuentes por ocasión
+      const preset = OCCASION_PRESETS[state.occasion];
+      const isCompactShape = state.shape.id === 'nube' || state.shape.id === 'circulo';
+      previewTitle.className = `leading-tight break-words w-full plaque-title-3d ${preset.titleFontClass} ${
+        isCompactShape ? 'text-xl sm:text-2xl' : preset.titleSizeClass
+      }`;
+      previewTitle.textContent = inputTitle.value.trim() || 'Tu texto aquí';
+      previewSubtitle.textContent = inputSubtitle.value.trim();
+
+      // Tarjetitas inferiores en relieve
+      const activeFields = Object.values(state.fieldsData).filter(f => f.value.trim());
+      previewDetails.className = `w-full grid gap-1.5 sm:gap-2 ${
+        activeFields.length <= 2 ? 'grid-cols-2' : activeFields.length === 3 ? 'grid-cols-3' : 'grid-cols-4'
+      }`;
+      previewDetails.innerHTML = '';
+      activeFields.forEach(f => {
+        const card = document.createElement('div');
+        card.className = 'plaque-tile-card rounded-xl bg-white/95 border border-[#E8DFD3] px-1 py-2 flex flex-col items-center justify-center text-center';
+        card.innerHTML = `
+          <span class="flex items-center justify-center mb-1" style="color: ${state.accentColor.hex}; filter: drop-shadow(0 1px 0 rgba(0,0,0,0.12));">
+            ${f.svg || f.icon}
+          </span>
+          <span class="text-[8px] font-bold uppercase tracking-wider text-[#8C837A] leading-none mb-0.5">${f.label}</span>
+          <span class="text-[9px] sm:text-[10px] font-bold text-[#2F2A26] leading-tight break-words w-full">${f.value}</span>
+        `;
+        previewDetails.appendChild(card);
+      });
+
+      // Foto o ilustración por defecto
+      if (state.customPhotoUrl) {
+        previewPhotoImg.src = state.customPhotoUrl;
+        previewPhotoImg.classList.remove('hidden');
+        previewPhotoPlaceholder.classList.add('hidden');
+        btnClearPhoto.classList.remove('hidden');
+      } else {
+        previewPhotoImg.classList.add('hidden');
+        previewPhotoPlaceholder.classList.remove('hidden');
+        previewPhotoPlaceholder.innerHTML = preset.placeholderSvg;
+        btnClearPhoto.classList.add('hidden');
+      }
+
+      // Chips de extras
+      const extras = getSelectedExtras();
+      previewExtrasList.innerHTML = '';
+      extras.forEach(ex => {
+        const chip = document.createElement('span');
+        chip.className = 'text-[10px] font-bold px-2.5 py-1 rounded-full bg-[#FAF6F0] border border-[#E0D6C8] text-charcoal';
+        chip.textContent = `+ ${ex}`;
+        previewExtrasList.appendChild(chip);
+      });
+
+      // Link de WhatsApp
+      const summary = buildSummaryText();
+      btnWhatsapp.href = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(summary)}`;
+    }
+
+    // Listeners
+    btnLedOff.addEventListener('click', () => { state.led = false; updatePreview(); });
+    btnLedOn.addEventListener('click', () => { state.led = true; updatePreview(); });
+    document.querySelectorAll('.occasion-btn').forEach(btn => {
+      btn.addEventListener('click', () => loadOccasion(btn.dataset.occasion));
+    });
+    inputTitle.addEventListener('input', updatePreview);
+    inputSubtitle.addEventListener('input', updatePreview);
+
+    inputPhoto.addEventListener('change', e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        state.customPhotoUrl = ev.target.result;
+        updatePreview();
+      };
+      reader.readAsDataURL(file);
+    });
+
+    btnClearPhoto.addEventListener('click', () => {
+      state.customPhotoUrl = null;
+      inputPhoto.value = '';
+      updatePreview();
+    });
+
+    btnCopy.addEventListener('click', () => {
+      const ta = document.createElement('textarea');
+      ta.value = buildSummaryText();
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        copyFeedback.classList.remove('hidden');
+        setTimeout(() => copyFeedback.classList.add('hidden'), 2200);
+      } catch (err) {}
+      document.body.removeChild(ta);
+    });
+
+    // Botón flotante inteligente
+    let isViewingGallery = false;
+    function updateFloatingButton() {
+      const rect = galeriaSection.getBoundingClientRect();
+      isViewingGallery = rect.top < window.innerHeight * 0.65;
+      floatingNavText.textContent = isViewingGallery ? 'Volver a editar' : 'Más modelos terminados';
+      floatingNavIcon.textContent = isViewingGallery ? '↑' : '↓';
+    }
+    window.addEventListener('scroll', updateFloatingButton, { passive: true });
+    btnFloatingNav.addEventListener('click', () => {
+      if (isViewingGallery) {
+        document.getElementById('editor-top').scrollIntoView({ behavior: 'smooth' });
+      } else {
+        galeriaSection.scrollIntoView({ behavior: 'smooth' });
+      }
+    });
+
+    // Inicialización
+    renderShapes();
+    renderColorSwatches();
+    renderExtras();
+    loadOccasion('nacimiento');
+    updateFloatingButton();
+  </script>
+</body>
+</html>
